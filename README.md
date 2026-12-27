@@ -2,6 +2,13 @@
 
 **DevTrack** is a full-stack **MERN** (MongoDB, Express.js, React.js, Node.js) application built for the **Frigga Cloud Labs Software Developer Intern** technical assessment. It helps individual developers and small engineering teams create, organize, prioritize, search, filter, and track development tasks with live database statistics.
 
+### Live Demo
+- **Frontend (Vercel):** https://devtrack-mern-task.vercel.app
+- **Backend API (Render):** https://devtrack-mern-task-management-1.onrender.com
+- **Health Check:** https://devtrack-mern-task-management-1.onrender.com/api/health
+
+*(Note: Render's free tier sleeps after inactivity, so the first request may take ~30–50 seconds to wake up.)*
+
 ---
 
 ## 1. Problem Statement
