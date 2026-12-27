@@ -283,13 +283,22 @@ npm test
 
 ## 12. Code0 AI Development Experience
 
-Record **3–5 genuine activities** where AI assisted development before submitting:
+Below are genuine, verified sessions where **Code0** analyzed the DevTrack repository, along with my independent code checks and screenshot evidence:
 
-| # | Activity | Prompt Used | AI Suggestion | Independent Check | Outcome | Evidence |
+| # | Activity | Prompt Used | Code0 Response / Summary | What I Independently Checked | Outcome | Evidence |
 |---|---|---|---|---|---|---|
-| 1 | Architecture & route ordering | *(Add exact prompt)* | Place `/stats` before `/:id` in Express | Verified with Express matching docs & tests | Prevented `400` errors on `/api/tasks/stats` | *(Screenshot)* |
-| 2 | Dual-layer date validation | *(Add exact prompt)* | Reject calendar rollover dates (`2026-02-30`) | Tested UTC round-trip check | Invalid dates rejected on client & server | *(Screenshot)* |
-| 3 | Centralized error handling | *(Add exact prompt)* | `AppError` + safe Express error middleware | Verified no stack traces in JSON | Consistent `400`/`404`/`500` responses | *(Screenshot)* |
+| 1 | Architecture mapping | `Explain my DevTrack project architecture. Identify the frontend, backend, database, entry points, major folders and how they communicate. Cite the relevant file paths.` | Mapped the MERN layout (`client/`, `server/`, MongoDB Atlas), entry points (`client/src/main.jsx`, `server/server.js`), request flow, `/stats` route order, and centralized error middleware | Verified every cited path against the repository; caught that `const app = createApp()` runs on line 9 of `server/server.js` **before** `await connectDB()` inside `startServer()` (line 13) | Accurate architecture reference verified against source | [Part 1](docs/screenshots/code0-architecture-1.png), [Part 2](docs/screenshots/code0-architecture-2.png) |
+| 2 | End-to-end data flow audit | `Analyze the complete data flow of my DevTrack MERN application... Do not modify any files. Base your analysis only on the actual repository code.` | Traced React → Axios → Express → Mongoose → Atlas → state refresh; flagged unused `fetchTaskById()`, silent `loadStats()` catch block, missing `AbortController`, and 3-layer validation | Checked `client/src/App.jsx` (lines 80–130) and `client/src/services/taskApi.js` (lines 64–71) to confirm each finding; noted that 3-layer validation (`taskUtils.js`, `taskController.js`, `Task.js`) is intentional defense-in-depth | Confirmed accurate findings and logged future improvements (`AbortController`, stats error feedback) | [Part 1](docs/screenshots/code0-data-flow-1.png), [Part 2](docs/screenshots/code0-data-flow-2.png) |
+
+### Code0 Evidence Screenshots
+
+#### Activity 1: Architecture Mapping
+![Code0 Architecture Part 1](docs/screenshots/code0-architecture-1.png)
+![Code0 Architecture Part 2](docs/screenshots/code0-architecture-2.png)
+
+#### Activity 2: Complete Data Flow Analysis
+![Code0 Data Flow Part 1](docs/screenshots/code0-data-flow-1.png)
+![Code0 Data Flow Part 2](docs/screenshots/code0-data-flow-2.png)
 
 ---
 
