@@ -192,3 +192,43 @@ export async function deleteTask(id) {
     throw extractError(error);
   }
 }
+
+// ---------- Daily Study Timetable API ----------
+
+export async function fetchTimetableSlots({ day = "All" } = {}) {
+  try {
+    const params = {};
+    if (day && day !== "All") params.day = day;
+    const response = await apiClient.get("/timetable", { params });
+    return response.data.data || [];
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+export async function createTimetableSlot(payload) {
+  try {
+    const response = await apiClient.post("/timetable", payload);
+    return response.data;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+export async function updateTimetableSlot(id, payload) {
+  try {
+    const response = await apiClient.put(`/timetable/${id}`, payload);
+    return response.data;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+export async function deleteTimetableSlot(id) {
+  try {
+    const response = await apiClient.delete(`/timetable/${id}`);
+    return response.data;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
