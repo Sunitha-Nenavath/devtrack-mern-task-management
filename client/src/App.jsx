@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import AuthPage from "./components/AuthPage.jsx";
 import Navbar from "./components/Navbar.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import Dashboard from "./components/Dashboard.jsx";
@@ -10,10 +11,15 @@ import ErrorMessage from "./components/ErrorMessage.jsx";
 import DeleteConfirmation from "./components/DeleteConfirmation.jsx";
 import {
   checkHealth,
+  clearStoredToken,
   createTask,
   deleteTask,
+  fetchCurrentUser,
   fetchTaskStats,
   fetchTasks,
+  getStoredToken,
+  setStoredToken,
+  setUnauthorizedHandler,
   updateTask,
 } from "./services/taskApi.js";
 
@@ -27,6 +33,10 @@ const VIEW_TITLES = {
 };
 
 function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getStoredToken()));
+  const [authMessage, setAuthMessage] = useState("");
+
   const [activeView, setActiveView] = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -39,8 +49,8 @@ function App() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState("All");
 
-  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
-  const [isLoadingStats, setIsLoadingStats] = useState(true);
+  const [isLoadingTasks, setIsLoadingTasks] = useState(false);
+  const [isLoadingStats, setIsLoadingStats] = useState(false);
   const [errorState, setErrorState] = useState({ message: "", details: [] });
 
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -69,6 +79,89 @@ function App() {
     };
   }, []);
 
+  const resetWorkspaceState = useCallback(() => {
+    setTasks([]);
+    setStats(null);
+    setActiveView("dashboard");
+    setSidebarOpen(false);
+    setSearchInput("");
+    setDebouncedSearch("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setErrorState({ message: "", details: [] });
+    setIsFormOpen(false);
+    setEditingTask(null);
+    setFormServerError("");
+    setSelectedTask(null);
+    setTaskToDelete(null);
+    setToast(null);
+  }, []);
+
+  const handleLogout = useCallback(
+    (message = "") => {
+      clearStoredToken();
+      setCurrentUser(null);
+      setAuthMessage(typeof message === "string" ? message : "");
+      resetWorkspaceState();
+    },
+    [resetWorkspaceState]
+  );
+
+  // Register global 401 handler so expired/invalid tokens return cleanly to Login
+  useEffect(() => {
+    setUnauthorizedHandler((msg) => {
+      handleLogout(msg || "Your session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
+
+  // Verify any saved JWT on initial page load
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      setIsCheckingAuth(false);
+      return;
+    }
+
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) {
+          setCurrentUser(user);
+          setApiStatus("connected");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          clearStoredToken();
+          setCurrentUser(null);
+          if (error.isNetworkError) {
+            setApiStatus("offline");
+            setAuthMessage(error.message);
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingAuth(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAuthSuccess = useCallback(
+    (token, user, message) => {
+      setStoredToken(token);
+      resetWorkspaceState();
+      setAuthMessage("");
+      setCurrentUser(user);
+      setApiStatus("connected");
+      showToast(message || `Welcome, ${user.name}!`);
+    },
+    [resetWorkspaceState, showToast]
+  );
+
   // Debounce search input so we avoid firing an HTTP request on every keystroke
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -78,6 +171,7 @@ function App() {
   }, [searchInput]);
 
   const loadStats = useCallback(async () => {
+    if (!currentUser) return;
     setIsLoadingStats(true);
     try {
       const data = await fetchTaskStats();
@@ -87,9 +181,10 @@ function App() {
     } finally {
       setIsLoadingStats(false);
     }
-  }, []);
+  }, [currentUser]);
 
   const loadTasks = useCallback(async () => {
+    if (!currentUser) return;
     setIsLoadingTasks(true);
     setErrorState({ message: "", details: [] });
     try {
@@ -101,6 +196,7 @@ function App() {
       setTasks(data);
       setApiStatus("connected");
     } catch (error) {
+      if (error.status === 401) return;
       setApiStatus("offline");
       setErrorState({
         message: error.message,
@@ -109,9 +205,10 @@ function App() {
     } finally {
       setIsLoadingTasks(false);
     }
-  }, [debouncedSearch, statusFilter, priorityFilter]);
+  }, [currentUser, debouncedSearch, statusFilter, priorityFilter]);
 
   const refreshAll = useCallback(async () => {
+    if (!currentUser) return;
     try {
       await checkHealth();
       setApiStatus("connected");
@@ -119,15 +216,28 @@ function App() {
       setApiStatus("offline");
     }
     await Promise.all([loadTasks(), loadStats()]);
-  }, [loadTasks, loadStats]);
+  }, [currentUser, loadTasks, loadStats]);
 
   useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+    if (currentUser) loadTasks();
+  }, [currentUser, loadTasks]);
 
   useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+    if (currentUser) loadStats();
+  }, [currentUser, loadStats]);
+
+  if (isCheckingAuth) {
+    return (
+      <div className="auth-loading-screen">
+        <LoadingSpinner label="Verifying your DevTrack session..." />
+      </div>
+    );
+  }
+
+  // Visitors who are not signed in see ONLY the Login / Register screen
+  if (!currentUser) {
+    return <AuthPage onAuthSuccess={handleAuthSuccess} initialMessage={authMessage} />;
+  }
 
   const hasActiveFilters =
     searchInput.trim() !== "" || statusFilter !== "All" || priorityFilter !== "All";
@@ -195,6 +305,7 @@ function App() {
       handleCloseForm();
       await Promise.all([loadTasks(), loadStats()]);
     } catch (error) {
+      if (error.status === 401) return;
       setFormServerError(error.message);
       if (error.isNetworkError) setApiStatus("offline");
     } finally {
@@ -212,6 +323,7 @@ function App() {
       showToast(result.message || "Task deleted successfully.");
       await Promise.all([loadTasks(), loadStats()]);
     } catch (error) {
+      if (error.status === 401) return;
       setTaskToDelete(null);
       setErrorState({ message: error.message, details: error.details || [] });
       if (error.isNetworkError) setApiStatus("offline");
@@ -226,17 +338,21 @@ function App() {
         activeView={activeView}
         isOpen={sidebarOpen}
         stats={stats}
+        user={currentUser}
         onSelectView={handleSelectView}
         onClose={() => setSidebarOpen(false)}
+        onLogout={() => handleLogout("")}
       />
 
       <div className="app-main">
         <Navbar
           pageTitle={VIEW_TITLES[activeView] || "DevTrack"}
           apiStatus={apiStatus}
+          user={currentUser}
           onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
           onCreateTask={handleOpenCreateForm}
           onRefresh={refreshAll}
+          onLogout={() => handleLogout("")}
         />
 
         <main className="app-content">
@@ -268,8 +384,12 @@ function App() {
 
           <section className="tasks-section" aria-label="Tasks workspace">
             <div className="section-heading">
-              <h2>{activeView === "dashboard" ? "Development Tasks" : VIEW_TITLES[activeView]}</h2>
-              <p>Search, filter, update status, and keep engineering priorities on track.</p>
+              <h2>
+                {activeView === "dashboard"
+                  ? `${currentUser.name.split(" ")[0]}'s Development Tasks`
+                  : VIEW_TITLES[activeView]}
+              </h2>
+              <p>Search, filter, update status, and keep your private priorities on track.</p>
             </div>
 
             <FilterBar
@@ -300,7 +420,7 @@ function App() {
             />
 
             {isLoadingTasks ? (
-              <LoadingSpinner label="Fetching tasks from server..." />
+              <LoadingSpinner label="Fetching your tasks..." />
             ) : !errorState.message ? (
               <TaskList
                 tasks={tasks}

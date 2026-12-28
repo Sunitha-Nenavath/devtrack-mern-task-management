@@ -3,6 +3,38 @@ import axios from "axios";
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:5000/api";
 
+const TOKEN_STORAGE_KEY = "devtrack_auth_token";
+
+let unauthorizedHandler = null;
+
+export function getStoredToken() {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredToken(token) {
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors (e.g., restricted private mode)
+  }
+}
+
+export function clearStoredToken() {
+  setStoredToken("");
+}
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
@@ -10,6 +42,30 @@ const apiClient = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+// Automatically attach the JWT Bearer token to outgoing requests when signed in
+apiClient.interceptors.request.use((config) => {
+  const token = getStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Automatically notify App when a protected call receives 401 (expired/invalid session)
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const requestUrl = error.config?.url || "";
+    const isAuthAttempt =
+      requestUrl.includes("/auth/login") || requestUrl.includes("/auth/register");
+
+    if (error.response?.status === 401 && !isAuthAttempt && typeof unauthorizedHandler === "function") {
+      unauthorizedHandler(error.response?.data?.message || "Session expired. Please sign in again.");
+    }
+    return Promise.reject(error);
+  }
+);
 
 /**
  * Normalizes Axios errors into a clean, user-friendly message and optional validation list.
@@ -32,11 +88,42 @@ function extractError(error) {
   }
 
   const networkErr = new Error(
-    "Unable to reach the DevTrack backend API. Make sure the server is running on port 5000."
+    "Unable to reach the DevTrack backend API. Make sure the server is running."
   );
   networkErr.isNetworkError = true;
   return networkErr;
 }
+
+// ---------- Authentication API ----------
+
+export async function registerUser({ name, email, password }) {
+  try {
+    const response = await apiClient.post("/auth/register", { name, email, password });
+    return response.data;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+export async function loginUser({ email, password }) {
+  try {
+    const response = await apiClient.post("/auth/login", { email, password });
+    return response.data;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+export async function fetchCurrentUser() {
+  try {
+    const response = await apiClient.get("/auth/me");
+    return response.data.data.user;
+  } catch (error) {
+    throw extractError(error);
+  }
+}
+
+// ---------- Health & Tasks API ----------
 
 export async function checkHealth() {
   try {

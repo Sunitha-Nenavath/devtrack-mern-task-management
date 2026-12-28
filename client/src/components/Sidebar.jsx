@@ -78,7 +78,16 @@ const NAV_ITEMS = [
   },
 ];
 
-function Sidebar({ activeView, isOpen, stats, onSelectView, onClose }) {
+function getInitials(name = "") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "U";
+}
+
+function Sidebar({ activeView, isOpen, stats, user, onSelectView, onClose, onLogout }) {
   return (
     <>
       {isOpen && (
@@ -126,8 +135,27 @@ function Sidebar({ activeView, isOpen, stats, onSelectView, onClose }) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-footer-title">MERN Workspace</div>
-          <div className="sidebar-footer-text">Frigga Cloud Labs Assessment</div>
+          {user && (
+            <div className="sidebar-user">
+              <div className="sidebar-avatar" aria-hidden="true">
+                {getInitials(user.name)}
+              </div>
+              <div className="sidebar-user-meta">
+                <div className="sidebar-user-name">{user.name}</div>
+                <div className="sidebar-user-email" title={user.email}>
+                  {user.email}
+                </div>
+              </div>
+            </div>
+          )}
+          <button type="button" className="sidebar-logout-btn" onClick={onLogout}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" strokeLinecap="round" />
+              <polyline points="16 17 21 12 16 7" strokeLinecap="round" strokeLinejoin="round" />
+              <line x1="21" y1="12" x2="9" y2="12" strokeLinecap="round" />
+            </svg>
+            <span>Sign Out</span>
+          </button>
         </div>
       </aside>
     </>

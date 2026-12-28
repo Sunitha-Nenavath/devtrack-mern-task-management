@@ -1,4 +1,4 @@
-function Navbar({ pageTitle, apiStatus, onToggleSidebar, onCreateTask, onRefresh }) {
+function Navbar({ pageTitle, apiStatus, user, onToggleSidebar, onCreateTask, onRefresh, onLogout }) {
   const statusLabel =
     apiStatus === "connected"
       ? "API Connected"
@@ -52,6 +52,17 @@ function Navbar({ pageTitle, apiStatus, onToggleSidebar, onCreateTask, onRefresh
           </svg>
           <span>New Task</span>
         </button>
+
+        {user && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm navbar-logout-btn"
+            onClick={onLogout}
+            title={`Sign out (${user.email})`}
+          >
+            Logout
+          </button>
+        )}
       </div>
     </header>
   );

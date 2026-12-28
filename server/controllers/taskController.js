@@ -164,16 +164,17 @@ export function validateTaskInput(body, { isUpdate = false } = {}) {
 
 /**
  * GET /api/tasks/stats
- * Returns aggregated dashboard statistics calculated from live MongoDB records.
+ * Returns aggregated dashboard statistics for the authenticated user.
  */
 export async function getTaskStats(req, res, next) {
   try {
+    const ownerFilter = { user: req.user._id };
     const [total, pending, inProgress, completed, highPriority] = await Promise.all([
-      Task.countDocuments(),
-      Task.countDocuments({ status: "Pending" }),
-      Task.countDocuments({ status: "In Progress" }),
-      Task.countDocuments({ status: "Completed" }),
-      Task.countDocuments({ priority: "High" }),
+      Task.countDocuments(ownerFilter),
+      Task.countDocuments({ ...ownerFilter, status: "Pending" }),
+      Task.countDocuments({ ...ownerFilter, status: "In Progress" }),
+      Task.countDocuments({ ...ownerFilter, status: "Completed" }),
+      Task.countDocuments({ ...ownerFilter, priority: "High" }),
     ]);
 
     return res.status(200).json({
@@ -193,11 +194,12 @@ export async function getTaskStats(req, res, next) {
 
 /**
  * GET /api/tasks
- * Supports combined filtering via ?search=, ?status=, and ?priority=.
+ * Supports combined filtering via ?search=, ?status=, and ?priority=
+ * strictly scoped to the authenticated user.
  */
 export async function getTasks(req, res, next) {
   try {
-    const filter = {};
+    const filter = { user: req.user._id };
     const { search, status, priority } = req.query;
 
     if (typeof status === "string" && status.trim() && status !== "All") {
@@ -234,7 +236,7 @@ export async function getTasks(req, res, next) {
 
 /**
  * GET /api/tasks/:id
- * Retrieves a single task by MongoDB ObjectId.
+ * Retrieves a single task owned by the authenticated user.
  */
 export async function getTaskById(req, res, next) {
   try {
@@ -243,7 +245,7 @@ export async function getTaskById(req, res, next) {
       return next(new AppError(400, "Invalid task ID format."));
     }
 
-    const task = await Task.findById(id);
+    const task = await Task.findOne({ _id: id, user: req.user._id });
     if (!task) {
       return next(new AppError(404, "Task not found."));
     }
@@ -259,7 +261,7 @@ export async function getTaskById(req, res, next) {
 
 /**
  * POST /api/tasks
- * Validates and creates a new task document.
+ * Validates and creates a new task document owned by the authenticated user.
  */
 export async function createTask(req, res, next) {
   try {
@@ -268,7 +270,7 @@ export async function createTask(req, res, next) {
       return next(new AppError(400, errors[0], errors));
     }
 
-    const task = await Task.create(sanitized);
+    const task = await Task.create({ ...sanitized, user: req.user._id });
 
     return res.status(201).json({
       success: true,
@@ -282,7 +284,7 @@ export async function createTask(req, res, next) {
 
 /**
  * PUT /api/tasks/:id
- * Validates and updates an existing task document.
+ * Validates and updates an existing task owned by the authenticated user.
  */
 export async function updateTask(req, res, next) {
   try {
@@ -296,10 +298,14 @@ export async function updateTask(req, res, next) {
       return next(new AppError(400, errors[0], errors));
     }
 
-    const updatedTask = await Task.findByIdAndUpdate(id, sanitized, {
-      returnDocument: "after",
-      runValidators: true,
-    });
+    const updatedTask = await Task.findOneAndUpdate(
+      { _id: id, user: req.user._id },
+      sanitized,
+      {
+        returnDocument: "after",
+        runValidators: true,
+      }
+    );
 
     if (!updatedTask) {
       return next(new AppError(404, "Task not found."));
@@ -317,7 +323,7 @@ export async function updateTask(req, res, next) {
 
 /**
  * DELETE /api/tasks/:id
- * Deletes an existing task by MongoDB ObjectId.
+ * Deletes an existing task owned by the authenticated user.
  */
 export async function deleteTask(req, res, next) {
   try {
@@ -326,7 +332,7 @@ export async function deleteTask(req, res, next) {
       return next(new AppError(400, "Invalid task ID format."));
     }
 
-    const deletedTask = await Task.findByIdAndDelete(id);
+    const deletedTask = await Task.findOneAndDelete({ _id: id, user: req.user._id });
     if (!deletedTask) {
       return next(new AppError(404, "Task not found."));
     }

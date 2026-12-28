@@ -5,6 +5,12 @@ export const STATUSES = ["Pending", "In Progress", "Completed"];
 
 const taskSchema = new mongoose.Schema(
   {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [true, "Task owner is required."],
+      index: true,
+    },
     title: {
       type: String,
       required: [true, "Task title is required."],
@@ -52,9 +58,9 @@ const taskSchema = new mongoose.Schema(
   }
 );
 
-// Indexes to keep filtering and newest-first sorting fast
-taskSchema.index({ status: 1, priority: 1 });
-taskSchema.index({ createdAt: -1 });
+// Compound indexes to keep per-user filtering and newest-first sorting fast
+taskSchema.index({ user: 1, status: 1, priority: 1 });
+taskSchema.index({ user: 1, createdAt: -1 });
 
 const Task = mongoose.model("Task", taskSchema);
 

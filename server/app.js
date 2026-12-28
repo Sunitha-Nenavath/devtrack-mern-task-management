@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import authRoutes from "./routes/authRoutes.js";
 import taskRoutes from "./routes/taskRoutes.js";
 import { getDbStatus } from "./config/db.js";
 import { notFoundHandler, errorHandler } from "./middleware/errorMiddleware.js";
@@ -12,11 +13,12 @@ export function createApp() {
   const app = express();
   const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 
-  // Allow requests from the React frontend origin
+  // Allow requests from the React frontend origin including Bearer auth header
   app.use(
     cors({
       origin: clientOrigin,
       methods: ["GET", "POST", "PUT", "DELETE"],
+      allowedHeaders: ["Content-Type", "Authorization"],
     })
   );
 
@@ -37,7 +39,10 @@ export function createApp() {
     });
   });
 
-  // Task management REST API routes
+  // Authentication routes (public: register/login, protected: me)
+  app.use("/api/auth", authRoutes);
+
+  // Task management REST API routes (protected by requireAuth)
   app.use("/api/tasks", taskRoutes);
 
   // 404 and centralized error handling (must be registered last)
