@@ -1,13 +1,4 @@
-function Navbar({
-  pageTitle,
-  apiStatus,
-  user,
-  primaryActionLabel = "New Task",
-  onToggleSidebar,
-  onCreateTask,
-  onRefresh,
-  onLogout,
-}) {
+function Navbar({ pageTitle, apiStatus, user, onToggleSidebar, onCreateTask, onRefresh, onLogout }) {
   const statusLabel =
     apiStatus === "connected"
       ? "API Connected"
@@ -59,7 +50,7 @@ function Navbar({
             <line x1="12" y1="5" x2="12" y2="19" strokeLinecap="round" />
             <line x1="5" y1="12" x2="19" y2="12" strokeLinecap="round" />
           </svg>
-          <span>{primaryActionLabel}</span>
+          <span>New Task</span>
         </button>
 
         {user && (

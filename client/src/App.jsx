@@ -9,23 +9,18 @@ import TaskForm from "./components/TaskForm.jsx";
 import LoadingSpinner from "./components/LoadingSpinner.jsx";
 import ErrorMessage from "./components/ErrorMessage.jsx";
 import DeleteConfirmation from "./components/DeleteConfirmation.jsx";
-import StudyTimetable from "./components/StudyTimetable.jsx";
 import {
   checkHealth,
   clearStoredToken,
   createTask,
-  createTimetableSlot,
   deleteTask,
-  deleteTimetableSlot,
   fetchCurrentUser,
   fetchTaskStats,
   fetchTasks,
-  fetchTimetableSlots,
   getStoredToken,
   setStoredToken,
   setUnauthorizedHandler,
   updateTask,
-  updateTimetableSlot,
 } from "./services/taskApi.js";
 
 const VIEW_TITLES = {
@@ -35,7 +30,6 @@ const VIEW_TITLES = {
   "in-progress": "In Progress",
   completed: "Completed Tasks",
   "high-priority": "High Priority",
-  timetable: "Study Timetable",
 };
 
 function App() {
@@ -67,14 +61,6 @@ function App() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-
-  const [timetableSlots, setTimetableSlots] = useState([]);
-  const [isLoadingTimetable, setIsLoadingTimetable] = useState(false);
-  const [timetableError, setTimetableError] = useState("");
-  const [isSlotFormOpen, setIsSlotFormOpen] = useState(false);
-  const [editingSlot, setEditingSlot] = useState(null);
-  const [isSubmittingSlot, setIsSubmittingSlot] = useState(false);
-  const [slotFormServerError, setSlotFormServerError] = useState("");
 
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
@@ -108,11 +94,6 @@ function App() {
     setFormServerError("");
     setSelectedTask(null);
     setTaskToDelete(null);
-    setTimetableSlots([]);
-    setTimetableError("");
-    setIsSlotFormOpen(false);
-    setEditingSlot(null);
-    setSlotFormServerError("");
     setToast(null);
   }, []);
 
@@ -226,23 +207,6 @@ function App() {
     }
   }, [currentUser, debouncedSearch, statusFilter, priorityFilter]);
 
-  const loadTimetable = useCallback(async () => {
-    if (!currentUser) return;
-    setIsLoadingTimetable(true);
-    setTimetableError("");
-    try {
-      const data = await fetchTimetableSlots();
-      setTimetableSlots(data);
-      setApiStatus("connected");
-    } catch (error) {
-      if (error.status === 401) return;
-      if (error.isNetworkError) setApiStatus("offline");
-      setTimetableError(error.message);
-    } finally {
-      setIsLoadingTimetable(false);
-    }
-  }, [currentUser]);
-
   const refreshAll = useCallback(async () => {
     if (!currentUser) return;
     try {
@@ -251,8 +215,8 @@ function App() {
     } catch {
       setApiStatus("offline");
     }
-    await Promise.all([loadTasks(), loadStats(), loadTimetable()]);
-  }, [currentUser, loadTasks, loadStats, loadTimetable]);
+    await Promise.all([loadTasks(), loadStats()]);
+  }, [currentUser, loadTasks, loadStats]);
 
   useEffect(() => {
     if (currentUser) loadTasks();
@@ -261,10 +225,6 @@ function App() {
   useEffect(() => {
     if (currentUser) loadStats();
   }, [currentUser, loadStats]);
-
-  useEffect(() => {
-    if (currentUser) loadTimetable();
-  }, [currentUser, loadTimetable]);
 
   if (isCheckingAuth) {
     return (
@@ -284,73 +244,9 @@ function App() {
 
   const handleSelectView = (item) => {
     setActiveView(item.id);
-    if (item.filter) {
-      setStatusFilter(item.filter.status);
-      setPriorityFilter(item.filter.priority);
-    }
+    setStatusFilter(item.filter.status);
+    setPriorityFilter(item.filter.priority);
     setSidebarOpen(false);
-  };
-
-  const handleOpenCreateSlot = (defaultDay) => {
-    setEditingSlot(defaultDay ? { dayOfWeek: defaultDay } : null);
-    setSlotFormServerError("");
-    setIsSlotFormOpen(true);
-  };
-
-  const handleOpenEditSlot = (slot) => {
-    setEditingSlot(slot);
-    setSlotFormServerError("");
-    setIsSlotFormOpen(true);
-  };
-
-  const handleCloseSlotForm = () => {
-    setIsSlotFormOpen(false);
-    setEditingSlot(null);
-    setSlotFormServerError("");
-  };
-
-  const handleSubmitSlot = async (payload) => {
-    setIsSubmittingSlot(true);
-    setSlotFormServerError("");
-    try {
-      if (editingSlot?._id) {
-        const result = await updateTimetableSlot(editingSlot._id, payload);
-        showToast(result.message || "Study block updated.");
-      } else {
-        const result = await createTimetableSlot(payload);
-        showToast(result.message || "Study block added to your timetable.");
-      }
-      handleCloseSlotForm();
-      await loadTimetable();
-    } catch (error) {
-      if (error.status === 401) return;
-      setSlotFormServerError(error.message);
-      if (error.isNetworkError) setApiStatus("offline");
-    } finally {
-      setIsSubmittingSlot(false);
-    }
-  };
-
-  const handleToggleSlotComplete = async (slot) => {
-    try {
-      const result = await updateTimetableSlot(slot._id, { completed: !slot.completed });
-      showToast(result.data.completed ? "Study session completed!" : "Marked as upcoming.");
-      await loadTimetable();
-    } catch (error) {
-      if (error.status === 401) return;
-      setTimetableError(error.message);
-    }
-  };
-
-  const handleDeleteSlot = async (id) => {
-    try {
-      const result = await deleteTimetableSlot(id);
-      showToast(result.message || "Study block removed.");
-      await loadTimetable();
-    } catch (error) {
-      if (error.status === 401) return;
-      setTimetableError(error.message);
-    }
   };
 
   const handleQuickFilter = (filter) => {
@@ -442,7 +338,6 @@ function App() {
         activeView={activeView}
         isOpen={sidebarOpen}
         stats={stats}
-        timetableCount={timetableSlots.length}
         user={currentUser}
         onSelectView={handleSelectView}
         onClose={() => setSidebarOpen(false)}
@@ -454,11 +349,8 @@ function App() {
           pageTitle={VIEW_TITLES[activeView] || "DevTrack"}
           apiStatus={apiStatus}
           user={currentUser}
-          primaryActionLabel={activeView === "timetable" ? "Add Study Block" : "New Task"}
           onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-          onCreateTask={
-            activeView === "timetable" ? () => handleOpenCreateSlot() : handleOpenCreateForm
-          }
+          onCreateTask={handleOpenCreateForm}
           onRefresh={refreshAll}
           onLogout={() => handleLogout("")}
         />
@@ -482,88 +374,67 @@ function App() {
             </div>
           )}
 
-          {activeView === "timetable" ? (
-            <StudyTimetable
-              slots={timetableSlots}
-              isLoading={isLoadingTimetable}
-              errorMessage={timetableError}
-              isFormOpen={isSlotFormOpen}
-              editingSlot={editingSlot}
-              isSubmitting={isSubmittingSlot}
-              formServerError={slotFormServerError}
-              onRetry={loadTimetable}
-              onOpenCreate={handleOpenCreateSlot}
-              onOpenEdit={handleOpenEditSlot}
-              onCloseForm={handleCloseSlotForm}
-              onSubmitSlot={handleSubmitSlot}
-              onToggleComplete={handleToggleSlotComplete}
-              onDeleteSlot={handleDeleteSlot}
+          {activeView === "dashboard" && (
+            <Dashboard
+              stats={stats}
+              isLoading={isLoadingStats}
+              onQuickFilter={handleQuickFilter}
             />
-          ) : (
-            <>
-              {activeView === "dashboard" && (
-                <Dashboard
-                  stats={stats}
-                  isLoading={isLoadingStats}
-                  onQuickFilter={handleQuickFilter}
-                />
-              )}
-
-              <section className="tasks-section" aria-label="Tasks workspace">
-                <div className="section-heading">
-                  <h2>
-                    {activeView === "dashboard"
-                      ? `${currentUser.name.split(" ")[0]}'s Development Tasks`
-                      : VIEW_TITLES[activeView]}
-                  </h2>
-                  <p>Search, filter, update status, and keep your private priorities on track.</p>
-                </div>
-
-                <FilterBar
-                  search={searchInput}
-                  status={statusFilter}
-                  priority={priorityFilter}
-                  onSearchChange={setSearchInput}
-                  onStatusChange={(value) => {
-                    setStatusFilter(value);
-                    if (activeView !== "dashboard" && value === "All" && priorityFilter === "All") {
-                      setActiveView("all");
-                    }
-                  }}
-                  onPriorityChange={(value) => {
-                    setPriorityFilter(value);
-                    if (activeView !== "dashboard" && value === "All" && statusFilter === "All") {
-                      setActiveView("all");
-                    }
-                  }}
-                  onClearFilters={handleClearFilters}
-                  resultCount={tasks.length}
-                />
-
-                <ErrorMessage
-                  message={errorState.message}
-                  details={errorState.details}
-                  onRetry={refreshAll}
-                />
-
-                {isLoadingTasks ? (
-                  <LoadingSpinner label="Fetching your tasks..." />
-                ) : !errorState.message ? (
-                  <TaskList
-                    tasks={tasks}
-                    hasActiveFilters={hasActiveFilters}
-                    selectedTask={selectedTask}
-                    onSelectTask={setSelectedTask}
-                    onCloseDetail={() => setSelectedTask(null)}
-                    onEdit={handleOpenEditForm}
-                    onDelete={setTaskToDelete}
-                    onClearFilters={handleClearFilters}
-                    onCreateTask={handleOpenCreateForm}
-                  />
-                ) : null}
-              </section>
-            </>
           )}
+
+          <section className="tasks-section" aria-label="Tasks workspace">
+            <div className="section-heading">
+              <h2>
+                {activeView === "dashboard"
+                  ? `${currentUser.name.split(" ")[0]}'s Development Tasks`
+                  : VIEW_TITLES[activeView]}
+              </h2>
+              <p>Search, filter, update status, and keep your private priorities on track.</p>
+            </div>
+
+            <FilterBar
+              search={searchInput}
+              status={statusFilter}
+              priority={priorityFilter}
+              onSearchChange={setSearchInput}
+              onStatusChange={(value) => {
+                setStatusFilter(value);
+                if (activeView !== "dashboard" && value === "All" && priorityFilter === "All") {
+                  setActiveView("all");
+                }
+              }}
+              onPriorityChange={(value) => {
+                setPriorityFilter(value);
+                if (activeView !== "dashboard" && value === "All" && statusFilter === "All") {
+                  setActiveView("all");
+                }
+              }}
+              onClearFilters={handleClearFilters}
+              resultCount={tasks.length}
+            />
+
+            <ErrorMessage
+              message={errorState.message}
+              details={errorState.details}
+              onRetry={refreshAll}
+            />
+
+            {isLoadingTasks ? (
+              <LoadingSpinner label="Fetching your tasks..." />
+            ) : !errorState.message ? (
+              <TaskList
+                tasks={tasks}
+                hasActiveFilters={hasActiveFilters}
+                selectedTask={selectedTask}
+                onSelectTask={setSelectedTask}
+                onCloseDetail={() => setSelectedTask(null)}
+                onEdit={handleOpenEditForm}
+                onDelete={setTaskToDelete}
+                onClearFilters={handleClearFilters}
+                onCreateTask={handleOpenCreateForm}
+              />
+            ) : null}
+          </section>
         </main>
       </div>
 

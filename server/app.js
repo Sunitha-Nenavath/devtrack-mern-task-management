@@ -2,7 +2,6 @@ import express from "express";
 import cors from "cors";
 import authRoutes from "./routes/authRoutes.js";
 import taskRoutes from "./routes/taskRoutes.js";
-import timetableRoutes from "./routes/timetableRoutes.js";
 import { getDbStatus } from "./config/db.js";
 import { notFoundHandler, errorHandler } from "./middleware/errorMiddleware.js";
 
@@ -45,9 +44,6 @@ export function createApp() {
 
   // Task management REST API routes (protected by requireAuth)
   app.use("/api/tasks", taskRoutes);
-
-  // Personal daily study timetable routes (protected by requireAuth)
-  app.use("/api/timetable", timetableRoutes);
 
   // 404 and centralized error handling (must be registered last)
   app.use(notFoundHandler);

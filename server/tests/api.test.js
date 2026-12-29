@@ -5,7 +5,6 @@ import dotenv from "dotenv";
 import { createApp } from "../app.js";
 import { connectDB, disconnectDB } from "../config/db.js";
 import Task from "../models/Task.js";
-import TimetableSlot from "../models/TimetableSlot.js";
 import User from "../models/User.js";
 
 dotenv.config();
@@ -26,7 +25,6 @@ const hasRealMongoUri =
   !process.env.MONGO_URI.includes("<cluster-url>");
 
 const createdTaskIds = [];
-const createdSlotIds = [];
 const createdUserIds = [];
 
 async function apiRequest(path, options = {}, token = null) {
@@ -58,9 +56,6 @@ after(async () => {
   if (dbConnected) {
     if (createdTaskIds.length > 0) {
       await Task.deleteMany({ _id: { $in: createdTaskIds } });
-    }
-    if (createdSlotIds.length > 0) {
-      await TimetableSlot.deleteMany({ _id: { $in: createdSlotIds } });
     }
     if (createdUserIds.length > 0) {
       await User.deleteMany({ _id: { $in: createdUserIds } });
@@ -313,87 +308,4 @@ test("Full auth, validation, CRUD, stats, and two-user isolation workflow (requi
 
   const afterDelete = await apiRequest(`/api/tasks/${taskId}`, {}, tokenA);
   assert.equal(afterDelete.status, 404);
-
-  // 9. Personal Study Timetable: auth guard, validation, overlap 409, toggle, isolation, delete
-  const unauthSlots = await apiRequest("/api/timetable");
-  assert.equal(unauthSlots.status, 401);
-
-  const badTimeSlot = await apiRequest(
-    "/api/timetable",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        dayOfWeek: "Monday",
-        startTime: "10:00",
-        endTime: "09:00",
-        subject: "DSA",
-      }),
-    },
-    tokenA
-  );
-  assert.equal(badTimeSlot.status, 400);
-
-  const slotA = await apiRequest(
-    "/api/timetable",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        dayOfWeek: "Monday",
-        startTime: "09:00",
-        endTime: "10:30",
-        subject: "  DSA Practice  ",
-        topic: "Graphs BFS/DFS",
-        color: "blue",
-      }),
-    },
-    tokenA
-  );
-  assert.equal(slotA.status, 201);
-  assert.equal(slotA.body.data.subject, "DSA Practice");
-  const slotId = slotA.body.data._id;
-  createdSlotIds.push(slotId);
-
-  // Overlapping slot on Monday for User A must fail with 409
-  const overlapSlot = await apiRequest(
-    "/api/timetable",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        dayOfWeek: "Monday",
-        startTime: "10:00",
-        endTime: "11:00",
-        subject: "DBMS",
-      }),
-    },
-    tokenA
-  );
-  assert.equal(overlapSlot.status, 409);
-
-  // User B cannot see, edit, or delete User A's timetable slot
-  const slotsB = await apiRequest("/api/timetable", {}, tokenB);
-  assert.equal(slotsB.status, 200);
-  assert.equal(slotsB.body.count, 0);
-
-  const editSlotB = await apiRequest(
-    `/api/timetable/${slotId}`,
-    { method: "PUT", body: JSON.stringify({ completed: true }) },
-    tokenB
-  );
-  assert.equal(editSlotB.status, 404);
-
-  const deleteSlotB = await apiRequest(`/api/timetable/${slotId}`, { method: "DELETE" }, tokenB);
-  assert.equal(deleteSlotB.status, 404);
-
-  // User A can toggle completion and delete their own slot
-  const toggleA = await apiRequest(
-    `/api/timetable/${slotId}`,
-    { method: "PUT", body: JSON.stringify({ completed: true }) },
-    tokenA
-  );
-  assert.equal(toggleA.status, 200);
-  assert.equal(toggleA.body.data.completed, true);
-
-  const deleteSlotA = await apiRequest(`/api/timetable/${slotId}`, { method: "DELETE" }, tokenA);
-  assert.equal(deleteSlotA.status, 200);
-  createdSlotIds.splice(createdSlotIds.indexOf(slotId), 1);
 });
